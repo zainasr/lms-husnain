@@ -45,3 +45,11 @@ export interface FaceDetectionResponse {
   confidence?: number;
   message?: string;
 }
+
+export interface FaceVerificationResponse {
+  success: boolean;
+  similarity: number;
+  is_match: boolean;
+  confidence: number;
+  message: string;
+}

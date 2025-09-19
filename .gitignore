@@ -5,3 +5,5 @@ node_modules/
 dist/
 init-scripts/
 *.yml
+
+python-face-service/

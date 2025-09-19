@@ -1,7 +1,10 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { eq } from "drizzle-orm";
 import { authConfig } from "../config/auth";
 import { JWTPayload } from "../types/auth";
+import { db } from "../config/database";
+import { usersTable, userSessionsTable } from "../db/schema";
 
 declare global {
   namespace Express {
@@ -11,24 +14,74 @@ declare global {
   }
 }
 
-export const authenticateToken = (
+export const authenticateToken = async (
   req: Request,
   res: Response,
   next: NextFunction
 ) => {
-  const authHeader = req.headers["authorization"];
-  const token = authHeader && authHeader.split(" ")[1];
-
-  if (!token) {
-    return res.status(401).json({ error: "Access token required" });
-  }
-
   try {
-    const decoded = jwt.verify(token, authConfig.jwtSecret) as JWTPayload;
-    req.user = decoded;
-    next();
+    let accessToken = req.cookies?.accessToken;
+    const refreshToken = req.cookies?.refreshToken;
+
+    if (!accessToken && !refreshToken) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+
+    if (accessToken) {
+      try {
+        const decoded = jwt.verify(
+          accessToken,
+          authConfig.jwtSecret
+        ) as JWTPayload;
+        req.user = decoded;
+        return next();
+      } catch (err) {
+        if (!refreshToken) {
+          return res.status(401).json({ error: "Token expired" });
+        }
+      }
+    }
+
+    if (refreshToken) {
+      const [session] = await db
+        .select()
+        .from(userSessionsTable)
+        .where(eq(userSessionsTable.refreshToken, refreshToken));
+
+      if (!session || session.expiresAt < new Date()) {
+        res.clearCookie("accessToken");
+        res.clearCookie("refreshToken");
+        return res.status(401).json({ error: "Session expired" });
+      }
+
+      const [user] = await db
+        .select()
+        .from(usersTable)
+        .where(eq(usersTable.id, session.userId));
+
+      if (!user || !user.isActive) {
+        return res.status(401).json({ error: "User not found or inactive" });
+      }
+
+      const newAccessToken = jwt.sign(
+        { userId: user.id, email: user.email, role: user.role },
+        authConfig.jwtSecret,
+        { expiresIn: "1hr" }
+      );
+
+      res.cookie("accessToken", newAccessToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+        maxAge: 60 * 60 * 1000,
+      });
+
+      req.user = { userId: user.id, email: user.email, role: user.role };
+      next();
+    }
   } catch (error) {
-    return res.status(403).json({ error: "Invalid or expired token" });
+    console.error("Auth middleware error:", error);
+    res.status(500).json({ error: "Authentication error" });
   }
 };
 

@@ -8,6 +8,10 @@ import {
   loginSchema,
   profileUpdateSchema,
   refreshTokenSchema,
+  resendVerificationSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+  changePasswordSchema,
 } from "../validations/auth";
 
 const router = Router();
@@ -30,12 +34,7 @@ router.post(
   validateRequest(registerSchema),
   AuthController.register
 );
-router.post(
-  "/login",
-  upload.single("faceImage"),
-  validateRequest(loginSchema),
-  AuthController.login
-);
+router.post("/login", upload.single("faceImage"), AuthController.login);
 router.post(
   "/refresh-token",
   validateRequest(refreshTokenSchema),
@@ -49,5 +48,28 @@ router.put(
   AuthController.updateProfile
 );
 router.post("/logout", AuthController.logout);
+
+router.get("/verify-email/:token", AuthController.verifyEmail);
+router.post(
+  "/resend-verification",
+  validateRequest(resendVerificationSchema),
+  AuthController.resendVerification
+);
+router.post(
+  "/forgot-password",
+  validateRequest(forgotPasswordSchema),
+  AuthController.forgotPassword
+);
+router.post(
+  "/reset-password/:token",
+  validateRequest(resetPasswordSchema),
+  AuthController.resetPassword
+);
+router.put(
+  "/change-password",
+  authenticateToken,
+  validateRequest(changePasswordSchema),
+  AuthController.changePassword
+);
 
 export default router;
