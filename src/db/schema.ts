@@ -59,7 +59,6 @@ export const coursesTable = pgTable("courses", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
   description: text("description"),
-  creditHours: integer("credit_hours").notNull(),
   categories: text("categories").array().notNull(),
   courseCurriculum: text("course_curriculum"),
   totalSessions: integer("total_sessions").notNull(),
