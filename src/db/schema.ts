@@ -9,10 +9,17 @@ import {
   real,
   integer,
   time,
+  decimal,
+  jsonb,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
 export const userRoleEnum = pgEnum("user_role", ["student", "teacher"]);
+export const quizStatusEnum = pgEnum("quiz_status", [
+  "draft",
+  "published",
+  "closed",
+]);
 
 export const usersTable = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -93,6 +100,56 @@ export const enrollmentsTable = pgTable("enrollments", {
   droppedAt: timestamp("dropped_at"),
 });
 
+// Quiz Management Tables
+export const quizzesTable = pgTable("quizzes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  courseId: uuid("course_id")
+    .references(() => coursesTable.id, { onDelete: "cascade" })
+    .notNull(),
+  timeLimitMinutes: integer("time_limit_minutes").notNull(),
+  totalQuestions: integer("total_questions").notNull(),
+  marksPerQuestion: decimal("marks_per_question", {
+    precision: 5,
+    scale: 2,
+  }).notNull(),
+  totalMarks: decimal("total_marks", { precision: 5, scale: 2 }).notNull(),
+  deadline: timestamp("deadline").notNull(),
+  status: quizStatusEnum("status").default("draft").notNull(),
+  createdBy: uuid("created_by")
+    .references(() => usersTable.id)
+    .notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const quizQuestionsTable = pgTable("quiz_questions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  quizId: uuid("quiz_id")
+    .references(() => quizzesTable.id, { onDelete: "cascade" })
+    .notNull(),
+  questionText: text("question_text").notNull(),
+  options: jsonb("options").notNull(),
+  correctOptionIndex: integer("correct_option_index").notNull(),
+  orderIndex: integer("order_index").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const quizSubmissionsTable = pgTable("quiz_submissions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  quizId: uuid("quiz_id")
+    .references(() => quizzesTable.id, { onDelete: "cascade" })
+    .notNull(),
+  studentId: uuid("student_id")
+    .references(() => usersTable.id)
+    .notNull(),
+  answers: jsonb("answers").notNull(),
+  score: decimal("score", { precision: 5, scale: 2 }).notNull(),
+  submittedAt: timestamp("submitted_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
 // Relations
 export const courseRelations = relations(coursesTable, ({ one, many }) => ({
   teacher: one(usersTable, {
@@ -101,6 +158,7 @@ export const courseRelations = relations(coursesTable, ({ one, many }) => ({
   }),
   schedules: many(courseSchedulesTable),
   enrollments: many(enrollmentsTable),
+  quizzes: many(quizzesTable),
 }));
 
 export const courseScheduleRelations = relations(
@@ -124,6 +182,43 @@ export const enrollmentRelations = relations(enrollmentsTable, ({ one }) => ({
   }),
 }));
 
+export const quizRelations = relations(quizzesTable, ({ one, many }) => ({
+  course: one(coursesTable, {
+    fields: [quizzesTable.courseId],
+    references: [coursesTable.id],
+  }),
+  teacher: one(usersTable, {
+    fields: [quizzesTable.createdBy],
+    references: [usersTable.id],
+  }),
+  questions: many(quizQuestionsTable),
+  submissions: many(quizSubmissionsTable),
+}));
+
+export const quizQuestionRelations = relations(
+  quizQuestionsTable,
+  ({ one }) => ({
+    quiz: one(quizzesTable, {
+      fields: [quizQuestionsTable.quizId],
+      references: [quizzesTable.id],
+    }),
+  })
+);
+
+export const quizSubmissionRelations = relations(
+  quizSubmissionsTable,
+  ({ one }) => ({
+    quiz: one(quizzesTable, {
+      fields: [quizSubmissionsTable.quizId],
+      references: [quizzesTable.id],
+    }),
+    student: one(usersTable, {
+      fields: [quizSubmissionsTable.studentId],
+      references: [usersTable.id],
+    }),
+  })
+);
+
 // Type exports
 export type User = typeof usersTable.$inferSelect;
 export type NewUser = typeof usersTable.$inferInsert;
@@ -136,3 +231,10 @@ export type CourseSchedule = typeof courseSchedulesTable.$inferSelect;
 export type NewCourseSchedule = typeof courseSchedulesTable.$inferInsert;
 export type Enrollment = typeof enrollmentsTable.$inferSelect;
 export type NewEnrollment = typeof enrollmentsTable.$inferInsert;
+
+export type Quiz = typeof quizzesTable.$inferSelect;
+export type NewQuiz = typeof quizzesTable.$inferInsert;
+export type QuizQuestion = typeof quizQuestionsTable.$inferSelect;
+export type NewQuizQuestion = typeof quizQuestionsTable.$inferInsert;
+export type QuizSubmission = typeof quizSubmissionsTable.$inferSelect;
+export type NewQuizSubmission = typeof quizSubmissionsTable.$inferInsert;
