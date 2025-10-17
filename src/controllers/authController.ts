@@ -1,20 +1,20 @@
+import { eq } from "drizzle-orm";
 import { Request, Response } from "express";
 import jwt from "jsonwebtoken";
-import { eq } from "drizzle-orm";
+import { authConfig } from "../config/auth";
 import { db } from "../config/database";
-import { usersTable, userSessionsTable } from "../db/schema";
-import { hashPassword, comparePassword } from "../utils/password";
-import { generateUniqueRollNumber } from "../utils/rollNumber";
-import {
-  generateSecureToken,
-  hashToken,
-  compareToken,
-  getExpirationDate,
-} from "../utils/tokenUtils";
+import { userSessionsTable, usersTable } from "../db/schema";
 import { EmailService } from "../services/emailService";
 import { FaceService } from "../services/faceService";
-import { authConfig } from "../config/auth";
 import { AuthResponse, JWTPayload } from "../types/auth";
+import { comparePassword, hashPassword } from "../utils/password";
+import { generateUniqueRollNumber } from "../utils/rollNumber";
+import {
+  compareToken,
+  generateSecureToken,
+  getExpirationDate,
+  hashToken,
+} from "../utils/tokenUtils";
 
 export class AuthController {
   static async register(req: Request, res: Response) {
@@ -115,9 +115,14 @@ export class AuthController {
     try {
       const { email, rollNumber, password } = req.body;
       const faceImage = req.file;
+      console.log("email", email)
+      console.log("rollNumber ", rollNumber)
+      console.log("password", password);
+      console.log("face ", faceImage)
+
 
       // Validate login method
-      if (!email && !rollNumber && !faceImage) {
+      if (!email && !rollNumber) {
         return res.status(400).json({
           error: "Login method required",
           details: "Provide email/rollNumber with password, or face image",
@@ -154,8 +159,8 @@ export class AuthController {
       // Handle different login scenarios
       let faceVerificationResult = null;
 
-      // Scenario 1: Face-only login (no password required)
-      if (faceImage && !password && user.faceEmbedding) {
+      // Scenario 1: Face verification (with or without email/rollNumber)
+      if (faceImage && user.faceEmbedding) {
         const faceResult = await FaceService.verifyFace(
           faceImage.buffer,
           user.faceEmbedding
@@ -175,38 +180,18 @@ export class AuthController {
           message: faceResult.message,
         };
       }
-      // Scenario 2: Password + optional face verification
+      // Scenario 2: Password authentication
       else if (password) {
         const isPasswordValid = await comparePassword(password, user.password);
         if (!isPasswordValid) {
           return res.status(401).json({ error: "Invalid credentials" });
-        }
-
-        // Optional face verification if image provided
-        if (faceImage && user.faceEmbedding) {
-          const faceResult = await FaceService.verifyFace(
-            faceImage.buffer,
-            user.faceEmbedding
-          );
-          faceVerificationResult = {
-            similarity: faceResult.similarity || 0,
-            verified: faceResult.is_match,
-            confidence: faceResult.confidence,
-            message: faceResult.message,
-          };
-          // Don't fail login if face verification fails, just log it
-          if (!faceResult.success || faceResult.confidence < 0.5) {
-            console.warn(
-              `Face verification failed for user ${user.id}: ${faceResult.message}`
-            );
-          }
         }
       }
       // Scenario 3: Invalid login attempt
       else {
         return res.status(400).json({
           error: "Invalid login method",
-          details: "Provide password or face image for authentication",
+          details: "Provide either password or face image for authentication",
         });
       }
 
